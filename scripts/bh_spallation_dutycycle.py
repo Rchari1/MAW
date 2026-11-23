@@ -3,8 +3,9 @@ Li delivery with published quiescent accretion rates and the outburst duty cycle
 plus a sensitivity sweep over the uncertain inputs.
 
 Replaces the single-mdot estimate of scripts/bh_spallation_systems.py:
-  * quiescent mdot from published ADAF spectral fits (A0620-00: Narayan, McClintock & Yi
-    1996, mdot = 4e-4; V404 Cyg: Narayan, Barret & McClintock 1997, Mdot = 1.2e-9 Msun/yr),
+  * quiescent mdot from published ADAF spectral fits (A0620-00: Yi & Narayan 1997 reanalysis of
+    Narayan, McClintock & Yi 1996, mdot = 9.7e-4; V404 Cyg: Narayan, Barret & McClintock 1997,
+    Mdot = 1.22e-9 Msun/yr -> mdot = 4.6e-3; both alpha = 0.3),
     or, where no fit exists, from L_X with an ADAF efficiency calibrated on those fits;
   * hard-state phases of the outburst cycle (hot flow below ~2% L_Edd; Maccarone 2003),
     built from each system's observed outburst history.
@@ -33,35 +34,58 @@ OUT = "output/spallation"
 FIG = "Paper/BlackHole_Paper/Figures/spallation_lithium.png"
 DAY_YR = 1 / 365.25
 
-# ADAF efficiency calibrated on the NMY96 fit of A0620-00 (L_X/L_Edd = 8.5e-9 at mdot = 4e-4)
-# and joining the radiatively efficient hard state at the 2% L_Edd state transition:
-#     L / L_Edd = 0.02 (mdot / 0.02)^P
+# ---------------------------------------------------------------------------------------------
+# Inputs (each checked against the arXiv source of the cited paper).
+#
+# Quiescent ADAF fits, both with alpha = 0.3, beta = 0.5:
+#   A0620-00: mdot = 9.7e-4 (Yi & Narayan 1997, astro-ph/9611008, reanalysis of the Narayan,
+#             McClintock & Yi 1996 fit with M = 6.1 Msun). NMY96 itself gives 6.5e-5 for alpha = 0.1
+#             and M = 4.4 (2e-4 for alpha = 0.3, as quoted by Yi & Narayan).
+#   V404 Cyg: Mdot = 1.22e-9 Msun/yr for M = 12 Msun, D = 3.5 kpc (Narayan, Barret & McClintock 1997,
+#             astro-ph/9610014, Table 2 model 1) -> mdot = 4.6e-3. Not rescaled to the modern M, D.
+# Calibration of L(mdot) used for XTE J1118+480 and for the outburst decays:
+#     L / L_Edd = L_TR (mdot / MDOT_TR)^P,
+# through (i) the A0620-00 fit, mdot = 9.7e-4 at the luminosity it was fitted to, L_X = 4e30 erg/s
+# (ROSAT 0.4-2.4 keV, D = 1 kpc; NMY96 Sec. 3.1) with M = 6.1 Msun, and (ii) the hard-to-soft
+# transition at 2% L_Edd (Maccarone 2003, astro-ph/0308036), where we ASSUME mdot = 0.02
+# (radiative efficiency reaching 0.1 at the transition).
+# Check: this predicts L/L_Edd ~ 4e-6 for the V404 fit, vs "~1e-6" in NBM97 (Sec. 5).
 MDOT_TR, L_TR = 0.02, 0.02
-P_ADAF = np.log(8.5e-9 / L_TR) / np.log(4e-4 / MDOT_TR)
+MDOT_A0620_FIT, M_A0620_FIT, LX_A0620_FIT = 9.7e-4, 6.1, 4e30
+L_ANCHOR = LX_A0620_FIT / (L_EDD_PER_SUN * M_A0620_FIT)
+P_ADAF = np.log(L_ANCHOR / L_TR) / np.log(MDOT_A0620_FIT / MDOT_TR)
+MDOT_V404_FIT = 1.22e-9 / (MDOT_EDD_SUN_PER_YR * 12.0)
 
 
 def mdot_of_L(l_edd):
     return MDOT_TR * np.minimum(np.asarray(l_edd) / L_TR, 1.0) ** (1 / P_ADAF)
 
 
-# Quiescent mdot and outburst hard-state light-curve segments: (L_start/L_Edd, plateau [d], e-fold [d]).
-# Each segment is a plateau followed by an exponential decay to quiescence (rises are treated the
-# same way with their own e-folding time).
+def L_of_mdot(mdot):
+    return L_TR * (np.asarray(mdot) / MDOT_TR) ** P_ADAF
+
+
+# XTE J1118+480 quiescence: L_X ~ 4e-9 L_Edd (McClintock et al. 2003, astro-ph/0304535).
+# Its hard-state outbursts: peaks ~45 mCrab (2000) and ~25 mCrab (2005) (Zurita et al. 2006,
+# astro-ph/0602222), converted with 1 mCrab = 2.4e-11 erg/cm^2/s (2-10 keV) at D = 1.72 kpc
+# (Gelino et al. 2006, as tabulated by Yang 2016) and M = 7.5 Msun (midpoint of 6.9-8.2,
+# Khargharia et al. 2013).
+_KPC = 3.0857e21
+_L_MCRAB_XTE = 2.4e-11 * 4 * np.pi * (1.72 * _KPC) ** 2 / (L_EDD_PER_SUN * 7.5)
+
+# Outburst segments: (peak L/L_Edd, plateau [d], e-folding decay [d]); each decays until mdot returns
+# to its quiescent value. Only the hard-state part (L < 2% L_Edd) is counted.
 DUTY = {
-    # Outbursts 1917, 1975 (57.8 yr); 1975 decay e-fold 29 d (Chen, Shrader & Livio 1997).
-    "A0620-00": dict(mdot_q=4e-4, T_rec_yr=57.8,
-                     segments=[(L_TR, 0.0, 29.0),      # decline through the hard state
-                               (L_TR, 0.0, 3.0)]),     # hard-state part of the rise
-    # Hard-state-only outbursts 2000 (1.2e36 erg/s, ~months) and 2005 (2e35 erg/s, <20 d):
-    # both counted once per ~25 yr of monitoring (Zurita+2006; McClintock+2001).
-    "XTE J1118+480": dict(mdot_q=None, T_rec_yr=25.0,
-                          segments=[(1.2e36 / (L_EDD_PER_SUN * 7.5), 100.0, 30.0),
-                                    (2e35 / (L_EDD_PER_SUN * 7.5), 5.0, 5.0)]),
-    # Outbursts 1938, 1956, 1989, 2015 (mean 25.7 yr); generic 30 d decay.
-    # Quiescent fit: 1.22e-9 Msun/yr at M = 12, D = 3.5 kpc (NBM97); rescaled to M = 9, D = 2.39 kpc
-    # with Mdot ~ L^(1/P) ~ D^(2/P).
-    "V404 Cyg": dict(mdot_q=1.22e-9 * (2.39 / 3.5) ** (2 / P_ADAF) / (MDOT_EDD_SUN_PER_YR * 9.0),
-                     T_rec_yr=25.7, segments=[(L_TR, 0.0, 30.0), (L_TR, 0.0, 3.0)]),
+    # Outbursts at the end of 1917 and in 1975 (Kuulkers 1998, astro-ph/9805031): 57.7 yr apart.
+    # 1975 X-ray decline "approximately exponential with a decay time scale of ~29 days" (Kuulkers 1998).
+    "A0620-00": dict(mdot_q=MDOT_A0620_FIT, T_rec_yr=57.7, segments=[(L_TR, 0.0, 29.0)]),
+    # Outbursts 2000 and 2005 (both hard state), counted over 2000-2025; decays use the typical
+    # ~30 d e-folding time of X-ray novae (Chen, Shrader & Livio 1997, astro-ph/9707138).
+    "XTE J1118+480": dict(mdot_q=float(MDOT_TR * (4e-9 / L_TR) ** (1 / P_ADAF)), T_rec_yr=25.0,
+                          segments=[(45 * _L_MCRAB_XTE, 0.0, 30.0), (25 * _L_MCRAB_XTE, 0.0, 30.0)]),
+    # Outbursts 1938, 1956, 1989, 2015 (Oates et al. 2019, 1809.03237): mean interval 25.7 yr;
+    # typical 30 d decay (Chen et al. 1997).
+    "V404 Cyg": dict(mdot_q=MDOT_V404_FIT, T_rec_yr=25.7, segments=[(L_TR, 0.0, 30.0)]),
 }
 
 
@@ -70,22 +94,23 @@ def yield_table(r0, mdots):
 
 
 def mean_mdot_y(name, r0, grid, table, quiescent_only=False):
-    """Time average of mdot * y_Li(mdot) over quiescence plus the hard-state outburst phases."""
+    """Time average of mdot * y_Li(mdot): quiescence plus the excess during hard-state outburst decays."""
     d = DUTY[name]
-    s = SYSTEMS[name]
-    mdot_q = d["mdot_q"] if d["mdot_q"] is not None else mdot_of_L(s["L_X"] / (L_EDD_PER_SUN * s["M_bh"]))
+    mdot_q = d["mdot_q"]
     y = lambda m: np.exp(np.interp(np.log(m), np.log(grid), np.log(table)))
-    avg = mdot_q * y(mdot_q)
+    base = mdot_q * y(mdot_q)
+    avg = base
     if quiescent_only:
         return avg, mdot_q
-    l_q = s["L_X"] / (L_EDD_PER_SUN * s["M_bh"])
-    T = d["T_rec_yr"]
+    l_q = float(L_of_mdot(mdot_q))
     for l0, plateau, efold in d["segments"]:
+        if l0 <= l_q:
+            continue
         t_dec = efold * np.log(l0 / l_q)
         t = np.linspace(0, t_dec, 4000)
         m = mdot_of_L(l0 * np.exp(-t / efold))
-        integral = plateau * mdot_of_L(l0) * y(mdot_of_L(l0)) + np.trapz(m * y(m), t)
-        avg += integral * DAY_YR / T
+        integral = plateau * (mdot_of_L(l0) * y(mdot_of_L(l0)) - base) + np.trapz(m * y(m) - base, t)
+        avg += integral * DAY_YR / d["T_rec_yr"]
     return avg, mdot_q
 
 
@@ -101,7 +126,7 @@ def predict(name, r0, f_esc, g, grid, table, quiescent_only=False):
 _ESC_CACHE = {}
 
 
-def escape_and_g(r0, n=20000, seed=3):
+def escape_and_g(r0, n=1_000_000, seed=3):
     key = (r0, bs.THETA_ION)
     if key in _ESC_CACHE:
         return _ESC_CACHE[key]
@@ -129,7 +154,10 @@ def run_case(label, r0s=(R0_RANGE[0], R0_FID, R0_RANGE[1]), quiescent_only=False
 
 
 if __name__ == "__main__":
-    print(f"ADAF efficiency slope P = {P_ADAF:.2f}  (L/L_Edd = 0.02 (mdot/0.02)^P)")
+    print(f"ADAF calibration P = {P_ADAF:.3f} (anchor L/L_Edd = {L_ANCHOR:.2e} at mdot = {MDOT_A0620_FIT})")
+    print(f"  check: V404 fit mdot = {MDOT_V404_FIT:.2e} -> L/L_Edd = {float(L_of_mdot(MDOT_V404_FIT)):.1e} (NBM97: ~1e-6)")
+    print(f"  XTE: quiescent mdot = {DUTY['XTE J1118+480']['mdot_q']:.2e}; outburst peaks L/L_Edd = "
+          f"{45 * _L_MCRAB_XTE:.2e}, {25 * _L_MCRAB_XTE:.2e}")
     results = {}
     for label, q in (("quiescent (ADAF fit)", True), ("quiescent + outbursts", False)):
         res = run_case(label, quiescent_only=q)

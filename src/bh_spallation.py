@@ -51,7 +51,10 @@ PLUNGE, RETAINED, ESCAPED = 0, 1, 2
 OUTCOME_NAMES = {PLUNGE: "plunge", RETAINED: "retained", ESCAPED: "escaped"}
 
 # Hot-flow model (Narayan & Yi 1995)
-ALPHA_VISC = 0.1
+# alpha = 0.3: the value used in the published ADAF fits we adopt (Narayan, Barret & McClintock 1997,
+# V404 Cyg; Yi & Narayan 1997 reanalysis of A0620-00); NMQ98: 'typically alpha ~ 0.2-0.3'.
+# c1 = 0.5 and Omega = 0.4 Omega_K follow from NMQ98 eq. (2.12) for gamma ~ 1.45.
+ALPHA_VISC = 0.3
 C1 = 0.5
 THETA_ION = 0.55 / 6.0        # kT_i = THETA_ION * m_p c^2 / x  (0.55 T_vir; ~86 MeV / x)
 ROTATION = 0.4                # Omega / Omega_K

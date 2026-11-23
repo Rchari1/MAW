@@ -35,7 +35,7 @@ R0_FID, R0_RANGE = 10.0, (5.0, 20.0)
 
 # Systems. a from Kepler's third law; LMXB donors fill their Roche lobes.
 SYSTEMS = {
-    # Gonzalez Hernandez+2004 (A(Li) = 2.31 +/- 0.21; field stars of same mass <= 0.35);
+    # Gonzalez Hernandez+2004 (A(Li) = 2.31 +/- 0.21; their template star <= 0.35); M, M2: Cantrell+2010;
     # L_X (2-10 keV) = 7.1e30 erg/s (arXiv:1510.07392); Mdot_2 ~ 1e-10 Msun/yr (McClintock+1995).
     "A0620-00": dict(M_bh=6.6, M2=0.40, P_d=0.3230, L_X=7.1e30, Mdot_tr=1e-10, M_conv=0.15,
                      ALi=2.31, ALi_err=0.21),
@@ -56,8 +56,9 @@ SYSTEMS = {
     "Gaia BH2": dict(M_bh=8.94, M2=1.07, a_AU=4.96, R2=7.77, mdot=2e-9, M_conv=0.8,
                      ALi=None),
     # Gaia Collaboration (Panuzzo+2024): 32.7 + 0.76 Msun, a1 = 16.17 AU -> relative a = 16.5 AU,
-    # R = 4.94 Rsun giant. Cappelluti+2024 wind models: 1e-9 < mdot < 1e-7; we take 1e-8.
-    "Gaia BH3": dict(M_bh=32.7, M2=0.76, a_AU=16.5, R2=4.94, mdot=1e-8, M_conv=0.5,
+    # R = 4.94 Rsun giant. Cappelluti+2024 wind models: 1e-9 < f_Edd < 1e-7 with their Mdot_Edd =
+    # 7.3e-6 Msun/yr (10x L_Edd/(0.1 c^2)), i.e. 1e-8 < mdot < 1e-6 in our convention; we take 1e-7.
+    "Gaia BH3": dict(M_bh=32.7, M2=0.76, a_AU=16.5, R2=4.94, mdot=1e-7, M_conv=0.5,
                      ALi=None),
 }
 

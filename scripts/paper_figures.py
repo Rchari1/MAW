@@ -160,10 +160,10 @@ def fig_trajectories(n=1200, r0=10.0, seed=7):
     return int(np.sum(fate == 1)), int(len(plunge)), n
 
 
-def fig_escape():
+def fig_escape(aspect=0.72):
     summ = json.load(open(f"{OUT}/summary.json"))["outcomes"]
     r0 = np.array([r["r0"] for r in summ])
-    fig, ax = plt.subplots(figsize=column_figsize(0.72))
+    fig, ax = plt.subplots(figsize=column_figsize(aspect))
     ax.plot(r0, [100 * r["schwarzschild"]["escaped"] for r in summ], "-", color="black", lw=1.2,
             label="exact Schwarzschild (analytic)")
     ax.plot(r0, [100 * r["newtonian"]["escaped"] for r in summ], "--", color="0.6", lw=1.0,
