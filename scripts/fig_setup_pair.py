@@ -195,6 +195,58 @@ def bh_row(ax, bx, cax, fig):
             "stream_samples": int(len(xy)), "ion_samples": int(len(xy_i)), "x_BeO_GALEX": x_be}
 
 
+M_PLANET = 9.546e-4                                # Jupiter mass [Msun]; the planet is illustrative
+T_DEB = 1.0                                         # yr after disruption shown in panel (c)
+
+
+def roche_phi(x, y, mu):
+    """Co-rotating potential, a = 1, G(M1+M2) = 1, primary at the origin, secondary at (1, 0)."""
+    return -(1 - mu) / np.hypot(x, y) - mu / np.hypot(x - 1.0, y) - 0.5 * ((x - mu) ** 2 + y ** 2)
+
+
+def debris_cloud(q_t, M_wd, R_b, r_t, a_p, t_fall, n=4000, seed=12):
+    """
+    Fragments of the moon disrupted at pericentre r_t (frozen-in approximation: specific energies spread uniformly
+    over eps0 +- G M R_b / r_t^2, all at the pericentre point with the local orbital direction), integrated with
+    REBOUND/IAS15 together with the white dwarf and the planet for T_DEB, and returned in the frame co-rotating
+    with the planet [au]. The moon's orbit has apocentre on the planet's side; disruption happens t_fall after
+    it leaves L1, when the planet has advanced by Omega t_fall.
+    """
+    import rebound
+    GM = 4 * np.pi ** 2 * 0.548
+    rng = np.random.default_rng(seed)
+    eps0 = -GM / (2 * 0.5 * (a_p_l1(a_p) + q_t))
+    deps = (G * M_wd * R_b / r_t ** 2) * (YR ** 2 / AU ** 2)          # cgs -> au^2 / yr^2
+    eps = eps0 + deps * rng.uniform(-1, 1, n)
+    v = np.sqrt(2 * (eps + GM / q_t))
+    Om = 2 * np.pi / np.sqrt(a_p ** 3 / (0.548 + M_PLANET))
+    sim = rebound.Simulation()
+    sim.G = 4 * np.pi ** 2
+    sim.integrator = "ias15"
+    sim.add(m=0.548, hash="wd")
+    th_p = Om * t_fall                                 # planet's angle at disruption (inertial; 0 at departure)
+    sim.add(m=M_PLANET, a=a_p, e=0.0, f=th_p, hash="p")
+    sim.N_active = 2
+    # pericentre opposite the apocentre (apocentre on +x at departure), prograde motion: velocity along -y there
+    for k in range(n):
+        sim.add(x=-q_t, y=0.0, z=0.0, vx=0.0, vy=-v[k], vz=0.0)
+    sim.integrate(T_DEB, exact_finish_time=1)
+    wd = sim.particles["wd"]; pl = sim.particles["p"]
+    ang = np.arctan2(pl.y - wd.y, pl.x - wd.x)
+    c, s = np.cos(-ang), np.sin(-ang)
+    xy = np.array([(c * (p.x - wd.x) - s * (p.y - wd.y), s * (p.x - wd.x) + c * (p.y - wd.y))
+                   for p in sim.particles[2:]])
+    a = -GM / (2 * eps)
+    P = np.sqrt(a ** 3 / 0.548)
+    return xy, (a.min(), a.max(), P.min(), P.max())
+
+
+def a_p_l1(a_p):
+    mu = M_PLANET / (0.548 + M_PLANET)
+    dphi = lambda x: (roche_phi(x + 1e-7, 0, mu) - roche_phi(x - 1e-7, 0, mu)) / 2e-7
+    return brentq(dphi, 0.5, 0.999) * a_p
+
+
 def wd_row(cx, dx, dax, fig):
     M_wd = 0.548 * MSUN                            # Klein et al. 2021
     m_b, rho_b = 4e23, 1.3                         # Doyle et al. 2021: parent-body mass and bulk density
@@ -207,50 +259,95 @@ def wd_row(cx, dx, dax, fig):
     P_p = np.sqrt(a_p ** 3 / 0.548)                # yr
     P_0 = np.sqrt(a0 ** 3 / 0.548)
 
-    # planet's orbit and the planet (moving counter-clockwise)
-    th = np.linspace(0, 2 * np.pi, 400)
-    cx.plot(a_p * np.cos(th), a_p * np.sin(th), color="0.45", lw=0.6, ls="--", zorder=1)
-    phi_p = np.radians(12)
-    px, py = a_p * np.cos(phi_p), a_p * np.sin(phi_p)
-    cx.add_patch(Circle((px, py), 0.13, fc="#D8B98A", ec="0.3", lw=0.5, zorder=6))
-    ang = np.radians(np.linspace(24, 52, 30))
-    cx.add_patch(FancyArrowPatch((a_p * np.cos(ang[0]), a_p * np.sin(ang[0])),
-                                 (a_p * np.cos(ang[-1]), a_p * np.sin(ang[-1])),
-                                 connectionstyle=f"arc3,rad={0.13}", arrowstyle="-|>", mutation_scale=7,
-                                 lw=0.8, color="0.25", zorder=6))
+    # ---- (c) frame co-rotating with the planet (a = a_p, G(M+m) = 1, Omega = 1), white dwarf at the origin ----
+    mu = M_PLANET / (0.548 + M_PLANET)
+    phi = lambda x, y: roche_phi(x, y, mu)
+    dphi = lambda x: (phi(x + 1e-7, 0) - phi(x - 1e-7, 0)) / 2e-7
+    l1, l2, l3 = brentq(dphi, 0.5, 0.999), brentq(dphi, 1.001, 1.5), brentq(dphi, -1.5, -0.5)
+    LPw = {"L$_1$": (l1, 0), "L$_2$": (l2, 0), "L$_3$": (l3, 0), "L$_4$": (0.5, np.sqrt(3) / 2),
+           "L$_5$": (0.5, -np.sqrt(3) / 2)}
+    XL, YL = (-3.9 / a_p, 6.0 / a_p), (-3.6 / a_p, 3.6 / a_p)
+    xs, ys = np.linspace(*XL, 300), np.linspace(*YL, 220)
+    SX, SY = np.meshgrid(xs, ys)
+    h = 1e-6
+    gx = -(phi(SX + h, SY) - phi(SX - h, SY)) / (2 * h)
+    gy = -(phi(SX, SY + h) - phi(SX, SY - h)) / (2 * h)
+    S = a_p                                            # plot in au
+    cx.streamplot(xs * S, ys * S, gx, gy, density=1.05, color=C_FIELD, linewidth=0.35, arrowsize=0.45, zorder=0.5)
+    X, Y = np.meshgrid(np.linspace(*XL, 1100), np.linspace(*YL, 800))
+    P = phi(X, Y)
+    near_p = np.hypot(X - 1, Y) < 0.2
+    cx.contour(X * S, Y * S, np.where(near_p, P, np.nan), levels=[phi(l1, 0)], colors="0.2", linewidths=0.7,
+               linestyles="solid", zorder=3)
+    cx.contour(X * S, Y * S, np.where(~near_p & (np.hypot(X, Y) < 0.99), P, np.nan), levels=[phi(l1, 0)],
+               colors="0.3", linewidths=0.6, linestyles="dashed", zorder=3)
+    for name, (lx, ly) in LPw.items():
+        cx.plot(lx * S, ly * S, "+", color="black", ms=5, mew=0.8, zorder=8)
+        if name in ("L$_1$", "L$_2$"):
+            continue
+        cx.text(lx * S + 0.38, ly * S, name, ha="center", va="center", **LAB)
+    cx.annotate("L$_1$, L$_2$", xy=(l1 * S, 0), xytext=(2.55, 0.85), ha="center", arrowprops=ARR, **LAB)
 
-    # the moon's past orbit: inbound leg from apocentre (on the planet's orbit) to pericentre r_t
-    phi_s = np.radians(140)                        # direction of apocentre (where it was scattered)
-    w = phi_s + np.pi                              # direction of pericentre
-    E = np.linspace(np.pi, 2 * np.pi, 1500)        # eccentric anomaly on the inbound leg (prograde)
-    px_f, py_f = a0 * (np.cos(E) - e0), a0 * np.sqrt(1 - e0 ** 2) * np.sin(E)   # perifocal frame
-    mx = px_f * np.cos(w) - py_f * np.sin(w)
-    my = px_f * np.sin(w) + py_f * np.cos(w)
-    f = E
-    cx.plot(mx, my, color=C_DEBRIS, lw=0.9, ls=(0, (3, 1.6)), zorder=3)
-    for frac in (0.25, 0.62):
-        j = int(frac * len(f))
-        cx.annotate("", xy=(mx[j + 25], my[j + 25]), xytext=(mx[j], my[j]), zorder=4,
+    # the icy moon leaves through L1 on an orbit with pericentre r_t (Kepler about the white dwarf; time-stamped)
+    r0 = l1 * a_p
+    GM = 4 * np.pi ** 2 * 0.548                        # au^3 / yr^2
+    Om = 2 * np.pi / P_p
+    a_m = 0.5 * (r0 + q_t)
+    e_m = 1 - q_t / a_m
+    E = np.linspace(np.pi, 2 * np.pi, 3000)            # inbound leg, apocentre -> pericentre
+    t_m = (E - e_m * np.sin(E) - np.pi) * np.sqrt(a_m ** 3 / GM)
+    # apocentre on +x (planet side), prograde (counter-clockwise, like the planet): y > 0 on the inbound leg
+    xi, yi = -a_m * (np.cos(E) - e_m), -a_m * np.sqrt(1 - e_m ** 2) * np.sin(E)
+    t_fall = t_m[-1]
+    rot = lambda x, y, t: (x * np.cos(-Om * t) - y * np.sin(-Om * t), x * np.sin(-Om * t) + y * np.cos(-Om * t))
+    mx, my = rot(xi, yi, t_m)
+    cx.plot(mx, my, color=C_DEBRIS, lw=0.9, ls=(0, (3, 1.6)), zorder=4)
+    for frac in (0.35, 0.7):
+        k = int(frac * len(E))
+        cx.annotate("", xy=(mx[k + 40], my[k + 40]), xytext=(mx[k], my[k]), zorder=4,
                     arrowprops=dict(arrowstyle="-|>", color=C_DEBRIS, lw=0.8, mutation_scale=7))
-    cx.plot(a_p * np.cos(phi_s), a_p * np.sin(phi_s), "x", color=C_DEBRIS, ms=4, mew=0.9, zorder=5)
 
-    # white dwarf and its debris disk (r_t = 0.84 Rsun, drawn enlarged)
-    cx.add_patch(Circle((0, 0), 0.14, fc="#C9B8DD", ec=C_DEBRIS, lw=0.5, zorder=4))
-    cx.add_patch(Circle((0, 0), 0.045, color="black", zorder=5))
+    # debris: frozen-in energy spread at r_t, propagated with REBOUND (white dwarf + planet) for T_DEB
+    xy_d, a_rng = debris_cloud(q_t, M_wd, R_b, r_t, a_p, t_fall)
+    rho_d, tri_d = dtfe_2d(xy_d)
+    cx.triplot(xy_d[:, 0], xy_d[:, 1], tri_d.simplices, color=C_DEBRIS, lw=0.06, alpha=0.35, zorder=4.5)
+    o = np.argsort(rho_d)
+    cx.scatter(xy_d[o, 0], xy_d[o, 1], c=rho_d[o], s=1.6, lw=0, cmap="RdPu",
+               norm=LogNorm(np.percentile(rho_d, 3), np.percentile(rho_d, 99.5)), zorder=5, rasterized=True)
+    # full orbits of a few fragments (Kepler about the white dwarf), traced in the co-rotating frame:
+    # out from pericentre (inertial angle pi) and back after one period
+    for a_f in np.linspace(a_rng[0], a_rng[1], 6):
+        e_f = 1 - q_t / a_f
+        Ef = np.linspace(0, 2 * np.pi, 2500)
+        tf = (Ef - e_f * np.sin(Ef)) * np.sqrt(a_f ** 3 / GM)
+        xf, yf = -a_f * (np.cos(Ef) - e_f), -a_f * np.sqrt(1 - e_f ** 2) * np.sin(Ef)
+        rx, ry = rot(xf, yf, t_fall + tf)
+        cx.plot(rx, ry, color=C_DEBRIS, lw=0.45, alpha=0.55, zorder=4.2)
+        k = int(0.8 * len(Ef))
+        cx.annotate("", xy=(rx[k + 20], ry[k + 20]), xytext=(rx[k], ry[k]), zorder=4.3,
+                    arrowprops=dict(arrowstyle="-|>", color=C_DEBRIS, lw=0.5, alpha=0.8, mutation_scale=5))
+
+    px, py = 1.0 * S, 0.0
+    cx.add_patch(Circle((px, py), 0.12, fc="#D8B98A", ec="0.3", lw=0.5, zorder=7))
+    cx.add_patch(Circle((0, 0), 0.06, color="black", zorder=7))
     zb = 0.36
     cx.add_patch(Rectangle((px - zb, py - zb), 2 * zb, 2 * zb, fill=False, lw=0.7, ec="black", zorder=8))
-    cx.annotate("white dwarf + debris disk\n" r"(within $r_t=0.84\,R_\odot$)", xy=(0.08, -0.12), xytext=(0.2, -1.55),
-                ha="center", arrowprops=ARR, **LAB)
-    cx.annotate("giant planet\n+ rings", xy=(px + 0.12, py + 0.14), xytext=(4.55, 2.1), ha="center", arrowprops=ARR, **LAB)
-    j = int(0.45 * len(f))
-    cx.annotate("icy moon, scattered inward\nand disrupted at $r_t$ (past)", xy=(mx[j], my[j]), xytext=(-2.15, 2.55),
-                ha="center", arrowprops=ARR, **LAB)
-    cx.set_xlim(-3.9, 6.0); cx.set_ylim(-3.6, 3.6); cx.set_aspect("equal")
+    cx.annotate("giant planet\n+ rings", xy=(px + 0.1, py + 0.12), xytext=(4.75, 1.75), ha="center", arrowprops=ARR, **LAB)
+    k = int(0.55 * len(E))
+    cx.annotate("icy moon leaves the Hill sphere,\nfalls to $r_t=0.84\\,R_\\odot$", xy=(mx[k], my[k]),
+                xytext=(3.9, -2.05), ha="center", arrowprops=ARR, **LAB)
+    kd = np.argsort(rho_d)[-int(0.3 * len(rho_d))]
+    cx.annotate(f"debris, {T_DEB:g} yr after disruption\n(returns on {a_rng[2]:.1f}" + "–" + f"{a_rng[3]:.0f} yr orbits)",
+                xy=(xy_d[kd, 0], xy_d[kd, 1]), xytext=(-2.2, -2.6), ha="center", arrowprops=ARR, **LAB)
+    cx.annotate("white dwarf", xy=(-0.05, 0.05), xytext=(-1.6, 1.25), ha="center", arrowprops=ARR, **LAB)
+    cx.set_xlim(XL[0] * S, XL[1] * S); cx.set_ylim(YL[0] * S, YL[1] * S); cx.set_aspect("equal")
     cx.set_xticks([]); cx.set_yticks([])
     cx.annotate("", xy=(3.0, -3.32), xytext=(0.0, -3.32), arrowprops=dict(arrowstyle="<->", lw=0.7, color="0.15"))
     cx.text(1.5, -3.29, "3 au", fontsize=6.5, ha="center", va="bottom",
             bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none", alpha=0.85))
     cx.text(0.015, 0.975, "(c) white dwarf: GALEX J2339$-$0424", transform=cx.transAxes, **TAG)
+    P_0 = 2 * np.pi * np.sqrt(a_m ** 3 / GM)
+    a0, e0 = a_m, e_m
 
     # (d) giant planet magnetosphere, meridional plane, units of R_p
     B0 = 4.3                                       # G, Jovian equatorial surface field (as in Arras et al. 2022)
@@ -319,10 +416,11 @@ if __name__ == "__main__":
          Line2D([], [], color=C_DEBRIS, lw=0.8, ls="-."), Line2D([], [], color=C_DEBRIS, lw=0.9, ls=(0, (3, 1.6))),
          Line2D([], [], color=C_RING, lw=3), Line2D([], [], color=C_PROTON, lw=0.8),
          Line2D([], [], color="0.35", lw=0.5)]
-    l = ["(a,b) gravitational field lines", "(a,b) escaping ions",
-         "(a) ions striking the companion; (d) protons striking the ring", "(a) companion's Roche lobe",
-         r"(a) black hole's Roche lobe; (b) ISCO, $3\,r_s$", r"(b) launch sphere, $10\,r_s$",
-         "(b) infalling gas reaches GALEX J2339 Be/O", "(c) icy moon's orbit after scattering",
+    l = ["(a,b,c) gravitational field lines", "(a,b) escaping ions",
+         "(a) ions striking the companion; (d) protons striking the ring",
+         "(a) companion's Roche lobe; (c) planet's Hill sphere",
+         r"(a,c) Roche lobe of the accretor; (b) ISCO, $3\,r_s$", r"(b) launch sphere, $10\,r_s$",
+         "(b) infalling gas reaches GALEX J2339 Be/O", "(c) icy moon's path; debris orbits (thin)",
          "(d) ring", "(d) trapped protons", "(d) magnetic field lines"]
     fig.legend(h, l, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0),
                columnspacing=1.2, handletextpad=0.5, fontsize=5.9)
