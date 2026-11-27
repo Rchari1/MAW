@@ -28,7 +28,7 @@ YR = 3.156e7
 # Doyle et al. (2021) Table 1, GALEX J2339-0424, number ratios (from Klein et al. 2021)
 OBS_FE = {  # z/Fe, 1-sigma
     "Be": (3.98e-4, 1.40e-4), "O": (29.02, 7.74), "Mg": (2.56, 0.75), "Si": (2.49, 0.75),
-    "Ca": (9.13e-2, None), "Ti": (2.62e-3, None), "Cr": (1.85e-2, None), "Mn": (9.13e-3, None),
+    "Ca": (9.13e-2, 3.56e-2), "Ti": (2.62e-3, 9.49e-4), "Cr": (1.85e-2, 5.49e-3), "Mn": (9.13e-3, 2.38e-3),
 }
 BE_O_OBS = 0.0041 / 298.9                         # Be/He / O/He  = 1.37e-5
 BE_O_ERR = BE_O_OBS * np.hypot(0.0010 / 0.0041, 25.7 / 298.9)
@@ -37,6 +37,12 @@ BE_O_ERR = BE_O_OBS * np.hypot(0.0010 / 0.0041, 25.7 / 298.9)
 # checked against the arXiv source)
 CI = {"Li": 3.26, "Be": 1.30, "B": 2.79, "O": 8.40, "Mg": 7.53, "Si": 7.51, "Ca": 6.29,
       "Ti": 4.91, "Cr": 5.64, "Mn": 5.48, "Fe": 7.45}
+# Solar photosphere, log eps with 1-sigma (Asplund et al. 2009, Table 1 photospheric column; arXiv source)
+SUN = {"Li": (1.05, 0.10), "Be": (1.38, 0.09), "B": (2.70, 0.20), "O": (8.69, 0.05), "Mg": (7.60, 0.04),
+       "Si": (7.51, 0.03), "Ca": (6.34, 0.04), "Ti": (4.95, 0.05), "Cr": (5.64, 0.04), "Mn": (5.43, 0.05),
+       "Fe": (7.50, 0.04)}
+CI_ERR = {"Li": 0.05, "Be": 0.03, "B": 0.04, "O": 0.04, "Mg": 0.01, "Si": 0.01, "Ca": 0.02, "Ti": 0.03,
+          "Cr": 0.01, "Mn": 0.01, "Fe": 0.01}
 ORDER = ["Li", "Be", "B", "O", "Mg", "Si", "Ca", "Ti", "Cr", "Mn"]
 
 # Proton environments of Doyle et al.: (label, flux >~10 MeV [cm^-2 s^-1], ring dilution)
@@ -78,9 +84,11 @@ def hot_flow_track(mdot, M_bh, x0=3.0, x_max=1e3, n=6000):
 def main():
     style()
     nums = {"Be_O_obs": BE_O_OBS, "Be_O_err": BE_O_ERR}
-    fig, (ax, bx) = plt.subplots(1, 2, figsize=fullpage_figsize(0.32),
-                                 gridspec_kw={"width_ratios": [1.0, 1.25], "wspace": 0.28})
-    fig.subplots_adjust(bottom=0.17, top=0.96, left=0.075, right=0.985)
+    from src.paperstyle import column_figsize
+    fig, ax = plt.subplots(figsize=column_figsize(0.72))
+    fig.subplots_adjust(bottom=0.11, top=0.98, left=0.16, right=0.98)
+    fig2, bx = plt.subplots(figsize=column_figsize(0.82))
+    fig2.subplots_adjust(bottom=0.15, top=0.98, left=0.17, right=0.97)
 
     # ---------------- (a) metal pattern ----------------
     t_jup = 1e7 * YR
@@ -111,16 +119,26 @@ def main():
         yerr = None if e is None else [[r - (v - e) / ci_fe(z)], [(v + e) / ci_fe(z) - r]]
         ax.errorbar(i, r, yerr=yerr, fmt="o", ms=4, mfc="white", mec="black", mew=0.9,
                     ecolor="black", elinewidth=0.8, capsize=2, zorder=4)
+    # solar photosphere relative to CI, both normalised to Fe
+    sun_rel = {}
+    for z in ORDER:
+        d = (SUN[z][0] - SUN["Fe"][0]) - (CI[z] - CI["Fe"])
+        e = np.sqrt(SUN[z][1] ** 2 + SUN["Fe"][1] ** 2 + CI_ERR[z] ** 2 + CI_ERR["Fe"] ** 2)
+        sun_rel[z] = (10 ** d, e)
+        i = ORDER.index(z) + 0.22
+        ax.errorbar(i, 10 ** d, yerr=[[10 ** d - 10 ** (d - e)], [10 ** (d + e) - 10 ** d]], fmt="s", ms=3,
+                    mfc=PALETTE["orange"], mec="0.2", mew=0.5, ecolor="0.3", elinewidth=0.7, capsize=1.5, zorder=3)
+    nums["sun_rel_CI"] = sun_rel
     ax.set_yscale("log")
     ax.set_xticks(xs, ORDER)
     ax.set_xlim(-0.6, len(ORDER) - 0.4)
-    ax.set_ylim(0.3, 3e3)
+    ax.set_ylim(2e-3, 3e3)
     ax.set_ylabel(r"$(z/{\rm Fe})\,/\,(z/{\rm Fe})_{\rm CI}$")
     ax.plot([], [], "o", ms=4, mfc="white", mec="black", label="GALEX J2339$-$0424 (observed)")
-    ax.plot([], [], color=PALETTE["blue"], lw=2.2, label=r"CI + ice + $10^7$ yr in Jovian ring")
+    ax.plot([], [], color=PALETTE["blue"], lw=2.2, label=r"CI + ice + $10^7$ yr in a Jovian ring")
     ax.plot([], [], color=PALETTE["blue"], lw=2.2, ls=(0, (2, 1)), label="predicted (Li, B)")
-    ax.legend(loc="upper right", frameon=False)
-    ax.text(0.03, 0.96, "(a)", transform=ax.transAxes, va="top", fontweight="bold")
+    ax.plot([], [], "s", ms=3, mfc=PALETTE["orange"], mec="0.2", mew=0.5, label="solar photosphere")
+    ax.legend(loc="upper right", frameon=False, fontsize=6)
 
     # ---------------- (b) Be/O versus exposure time ----------------
     t = np.geomspace(1e-9, 1e15, 600) * YR                 # s
@@ -145,9 +163,9 @@ def main():
         # Nearly all of the dose arrives in the final fraction of a second, so the track is a
         # vertical line on this axis: show the state of the parcel on reaching 10 r_s.
         bx.plot(tt[i10] / YR, be[i10], mk, ms=4.5, mfc="black", mec="black", zorder=5,
-                label=name + r" ($10\,r_s$)")
+                label=name)
     nums["crossings_yr"] = crossings
-    bx.annotate("one infall\n(13\u201318 s)", xy=(6e-7, 6e-4), xytext=(3e-4, 2e-7), fontsize=5.8,
+    bx.annotate("one infall\n(13\u201318 s)", xy=(8e-7, 6e-4), xytext=(1e-2, 5e-2), fontsize=5.8,
                 ha="center", arrowprops=dict(arrowstyle="->", lw=0.6, color="0.2"))
     bx.axhspan(BE_O_OBS - BE_O_ERR, BE_O_OBS + BE_O_ERR, color="0.8", lw=0, zorder=0)
     bx.axhline(BE_O_OBS, color="0.35", lw=0.7, zorder=0)
@@ -159,11 +177,10 @@ def main():
     bx.set_xticks(10.0 ** np.arange(-8, 15, 2))
     bx.set_xlabel("exposure time [yr]")
     bx.set_ylabel(r"Be/O (per initial O nucleus)")
-    bx.legend(loc="upper center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False, fontsize=5.6,
-              columnspacing=1.0)
-    bx.text(0.03, 0.04, "(b)", transform=bx.transAxes, fontweight="bold")
-    fig.savefig(f"{FIGDIR}/spallation_benchmark.png", dpi=300)
-    plt.close(fig)
+    bx.legend(loc="lower left", ncol=1, frameon=False, fontsize=5.6, borderaxespad=0.3)
+    fig.savefig(f"{FIGDIR}/spallation_metals.png", dpi=300)
+    fig2.savefig(f"{FIGDIR}/spallation_beo.png", dpi=300)
+    plt.close(fig); plt.close(fig2)
     with open("output/spallation/benchmark_numbers.json", "w") as fh:
         json.dump(nums, fh, indent=1, default=float)
     print(json.dumps(nums, indent=1, default=float))

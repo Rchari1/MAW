@@ -31,7 +31,7 @@ from scripts.bh_spallation_systems import roche_lobe_over_a
 
 warnings.filterwarnings("ignore")
 FIG = "Paper/BlackHole_Paper/Figures/spallation_setup.png"
-M_BH, M_2 = 6.6, 0.40                       # A0620-00
+M_BH, M_2 = 6.6, 0.396                      # A0620-00, q = 0.060 (as in the text)
 MU = M_2 / (M_BH + M_2)
 CMAP = "PuBu"
 C_ESC, C_HIT, C_STAR, C_STREAM = PALETTE["red"], "#8B1A00", "#F2A65A", "#D9822B"

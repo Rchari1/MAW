@@ -30,6 +30,16 @@ FIGDIR = "Paper/BlackHole_Paper/Figures"
 R_SUN_AU = 0.0046524726
 MDOT_EDD_SUN_PER_YR = 2.217e-8          # per Msun of BH, eta = 0.1
 L_EDD_PER_SUN = 1.26e38                 # erg/s
+# Mixing ratio chi_X = n_X / n_tot (Arras et al. 2022 notation). For the solar mixture of Asplund et al.
+# (2009, photosphere, all 68 elements) n_tot / n_H = 1.0862, so log chi_X = A(X) - 12 - 0.0359.
+LOG_H_PER_TOT = -0.0359
+
+
+def log_chi(A):
+    """Convert A(X) = 12 + log(n_X/n_H) to log chi_X = log(n_X/n_tot) for a solar H/He mixture."""
+    return A - 12 + LOG_H_PER_TOT
+
+
 TAU_DEP = (1e7, 1e9)                    # Li depletion time in the companion [yr] (Yi & Narayan 1997)
 R0_FID, R0_RANGE = 10.0, (5.0, 20.0)
 

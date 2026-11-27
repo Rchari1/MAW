@@ -254,6 +254,47 @@ for name in ("A0620-00", "V404 Cyg"):
     d = np.mean(hot[name]["cases"]["outbursts"][10.0]["ALi"]) - np.mean(base[name]["cases"]["outbursts"][10.0]["ALi"])
     row(f"T_i 55%->100% virial, {name} [dex]", "+1.6", d, "{:+.2f}")
 
+# Mixing ratios chi_X = n_X / n_tot (Arras et al. 2022), Section I and Table I
+from scripts.bh_spallation_systems import log_chi, LOG_H_PER_TOT       # noqa: E402
+row("log10(n_H/n_tot), Asplund photosphere", "-0.036 (n_tot = 1.086 n_H)", LOG_H_PER_TOT, "{:.4f}")
+row("GALEX J2339 log chi_Be (Be/He, H/He = 10^-3.51)", "-10.39",
+    np.log10(be_he * 1e-8 / (1 + 10 ** -3.51)), "{:.2f}")
+for lab, A, letter in (("A0620 obs", 2.31, "-9.73"), ("V404 obs", 2.70, "-9.34"), ("XTE obs limit", 1.78, "-10.26"),
+                       ("Gaia BH1 obs", 2.3, "-9.74"), ("template star", 0.35, "-11.69"), ("solar Be", 1.38, "-10.66")):
+    row(f"log chi {lab}", letter, log_chi(A), "{:.2f}")
+for name, letter in (("A0620-00", "-11.7 to -9.7; Be -10.3"), ("XTE J1118+480", "-12.0 to -10.0; Be <=-10.8"),
+                     ("V404 Cyg", "-10.8 to -8.8; Be -9.9")):
+    o = nums[name]["cases"]["outbursts"][10.0]["ALi"]
+    row(f"log chi_Li pred {name}", letter,
+        f"{log_chi(o[0]):.2f} .. {log_chi(o[1]):.2f}; Be {log_chi(nums[name]['beryllium']['ABe_at_observed_Li']):.2f}")
+for name, letter in (("Gaia BH1", "<-26"), ("Gaia BH2", "<-24"), ("Gaia BH3", "<-22")):
+    row(f"log chi_Li pred {name} (max)", letter, log_chi(nums[name]["ALi"][1]), "{:.1f}",
+        note="BH1 with mdot up to 1.3e-10: " + f"{log_chi(nums[name]['ALi'][1] + 2 * np.log10(1.29e-10 / 7e-12)):.1f}"
+        if name == "Gaia BH1" else "")
+# Setup figure (Fig. 1) numbers
+from scripts.fig_setup import escaper_directions                     # noqa: E402
+d = escaper_directions()
+th = eggleton(0.060)
+row("Fig 1a: escapers of 2e5 launches / hits within theta", "3230 / 42",
+    f"{len(d)} / {int(np.sum(np.arccos(np.clip(d[:, 0], -1, 1)) < th))}")
+R_b = (3 * 4e23 / (4 * np.pi * 1.3)) ** (1 / 3)
+r_t = R_b * (0.548 * MSUN / 4e23) ** (1 / 3)
+row("Fig 1c: moon radius [km] / tidal radius [R_sun]", "0.84 R_sun", f"{R_b / 1e5:.0f} km / {r_t / RSUN:.2f}")
+from scripts.fig_benchmark import hot_flow_track, BE_O_OBS as _BEO, SUN, CI as _CI   # noqa: E402
+from scripts.bh_spallation_dutycycle import MDOT_A0620_FIT as _MA                  # noqa: E402
+_x, _t, _be, _F = hot_flow_track(_MA, 6.6)
+row("Fig 1b: radius where A0620 infall reaches GALEX Be/O [r_s]", "33", float(_x[np.argmax(_be >= _BEO)]), "{:.1f}")
+_rel = {z: 10 ** ((SUN[z][0] - SUN["Fe"][0]) - (_CI[z] - _CI["Fe"])) for z in ["Li", "Be", "B", "O", "Mg", "Si", "Ca", "Ti", "Cr", "Mn"]}
+row("Sun: CI/sun Li/Fe factor", "180", 1 / _rel["Li"], "{:.0f}")
+row("Sun: other z/Fe within factor of CI", "1.8", max(max(v, 1 / v) for k, v in _rel.items() if k != "Li"), "{:.2f}")
+from scripts.serpens_clouds import ion_cloud                                        # noqa: E402
+for _gr, _let in ((False, "23%"), (True, "33%")):
+    _p, _v, _f = ion_cloud(_gr)
+    row(f"Fig escape {'c (1PN)' if _gr else 'b (Newtonian)'}: samples beyond 20 r_s", _let,
+        f"{100 * np.mean(np.linalg.norm(_p, axis=1) > 20):.0f}%", note=f"escaped by T: {100 * np.mean(_f == 1):.1f}%")
+row("Li I doublet separation [A]", "0.15", 6707.91 - 6707.76, "{:.2f}")
+row("rotational broadening vsini=41/114 km/s [A]", "0.9-2.6", f"{6707.8 * 41 / 2.99792458e5:.2f} / {6707.8 * 114 / 2.99792458e5:.2f}")
+
 # ------------------------------------------------------------------------------------------
 w = max(len(r[0]) for r in ROWS)
 print(f"{'quantity':{w}s} | {'letter':28s} | reproduced | note")

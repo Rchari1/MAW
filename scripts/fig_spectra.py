@@ -31,6 +31,7 @@ from scipy.special import voigt_profile
 from src import bh_spallation as bs
 from src.bh_spallation import fast_flux, inflow_speed, ion_kT, C_CGS
 from src.paperstyle import fullpage_figsize, PALETTE
+from scripts.bh_spallation_systems import log_chi
 from scripts.paper_figures import style
 
 warnings.filterwarnings("ignore")
@@ -122,18 +123,18 @@ def li_figure(nums):
     for (name, s), col, mk in zip(STARS.items(), (PALETTE["blue"], PALETTE["red"], PALETTE["purple"]), ("o", "D", "s")):
         eta0 = anchor(name, wl)
         ew = [1e3 * equivalent_width(wl, line_profile(wl, a, eta0, s["ALi"], s["Teff"])) for a in A]
-        cx.plot(A, ew, color=col, lw=1.0)
+        cx.plot(log_chi(A), ew, color=col, lw=1.0)
         a_lo, a_hi = nums[name]["cases"]["outbursts"]["10.0"]["ALi"]
         sel = (A >= a_lo) & (A <= a_hi)
-        cx.plot(A[sel], np.array(ew)[sel], color=col, lw=4, alpha=0.45, solid_capstyle="butt")
+        cx.plot(log_chi(A[sel]), np.array(ew)[sel], color=col, lw=4, alpha=0.45, solid_capstyle="butt")
         if s["upper"]:
-            cx.errorbar(s["ALi"], 1e3 * s["EW"], yerr=40, uplims=True, fmt=mk, ms=4, mfc="white", mec=col,
+            cx.errorbar(log_chi(s["ALi"]), 1e3 * s["EW"], yerr=40, uplims=True, fmt=mk, ms=4, mfc="white", mec=col,
                         color=col, capsize=2)
         else:
-            cx.errorbar(s["ALi"], 1e3 * s["EW"], yerr=30, fmt=mk, ms=4, mfc="white", mec=col, color=col, capsize=2)
-    cx.set_xlabel(r"$A({\rm Li})$")
+            cx.errorbar(log_chi(s["ALi"]), 1e3 * s["EW"], yerr=30, fmt=mk, ms=4, mfc="white", mec=col, color=col, capsize=2)
+    cx.set_xlabel(r"$\log\chi_{\rm Li}$")
     cx.set_ylabel("EW(Li I 6708) [mÅ]")
-    cx.set_xlim(-0.5, 3.6)
+    cx.set_xlim(log_chi(-0.5), log_chi(3.6))
     cx.set_ylim(0, 420)
 
     h = [Line2D([], [], color=PALETTE["green"], lw=1.3), Patch(color=PALETTE["green"], alpha=0.25),
@@ -143,7 +144,7 @@ def li_figure(nums):
          Line2D([], [], color=PALETTE["red"], marker="D", mfc="white", ms=4),
          Line2D([], [], color=PALETTE["purple"], marker="s", mfc="white", ms=4)]
     l = [r"SERPENS, $\tau_{\rm dep}=10^8$ yr", "SERPENS, $\\tau_{\\rm dep}=10^7$\u2013$10^9$ yr",
-         "measured equivalent width", r"depleted template star, $A({\rm Li})=0.35$",
+         "measured equivalent width", r"depleted template star, $\log\chi_{\rm Li}=-11.7$",
          "curve of growth (right panel)", "SERPENS range (right panel)",
          "A0620$-$00 (right panel)", "V404 Cyg (right panel)", "XTE J1118+480 (right panel, limit)"]
     fig.legend(h, l, loc="lower center", ncol=5, frameon=False, bbox_to_anchor=(0.5, 0.0), fontsize=6.0,
