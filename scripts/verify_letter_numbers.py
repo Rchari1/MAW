@@ -315,6 +315,18 @@ row("moon tidal radius at A0620 [R_sun] / [r_s]", "1.9 / 7e4", f"{_rtb / RSUN:.2
 row("(m_e/m_p)^2", "3e-7", (1 / 1836.15) ** 2, "{:.2e}")
 row("proton / electron gyrofrequency per G", "1.5 kHz / 2.8 MHz",
     f"{4.803e-10 / (2 * np.pi * 1.6726e-24 * 2.998e10):.0f} Hz / {4.803e-10 / (2 * np.pi * 9.109e-28 * 2.998e10) / 1e6:.2f} MHz")
+from scripts.fig_overview import bodies as _bodies                                    # noqa: E402
+for _n, _M, _R, _c, _m in _bodies():
+    row(f"Fig 0a: G M m_p / R, {_n.splitlines()[0]} [MeV]", {"black hole, $10\\,r_s$": "47", "white dwarf": "0.08",
+        "Sun": "<~2e-3", "K-dwarf companion": "<~2e-3"}.get(_n.splitlines()[0], "(fig.)"),
+        6.674e-8 * _M * 1.6726e-24 / _R / 1.602176634e-6, "{:.3g}")
+row("planet orbit for 1-1.5 Msun progenitor [au]", "9.5-14", f"{5.2 / 0.548:.2f} - {5.2 * 1.5 / 0.548:.2f}")
+from scripts.fig_em import B_adaf, B_dipole, r_gyro, R_S as _RS, R_P as _RP            # noqa: E402
+row("ADAF B at 10 r_s, A0620 (NMQ98 scaling) [G]", "1e6", B_adaf(10.0), "{:.3g}")
+row("10 MeV proton gyroradius at 10 r_s [cm] / over r", "0.5 / 2e-8",
+    f"{r_gyro(10.0, B_adaf(10.0)):.2f} / {r_gyro(10.0, B_adaf(10.0)) / (10 * _RS):.2e}")
+row("10 MeV proton gyroradius at 5 R_p [km] / over r", "130 / 4e-4",
+    f"{r_gyro(10.0, B_dipole(5.0)) / 1e5:.0f} / {r_gyro(10.0, B_dipole(5.0)) / (5 * _RP):.2e}")
 row("Li I doublet separation [A]", "0.15", 6707.91 - 6707.76, "{:.2f}")
 row("rotational broadening vsini=41/114 km/s [A]", "0.9-2.6", f"{6707.8 * 41 / 2.99792458e5:.2f} / {6707.8 * 114 / 2.99792458e5:.2f}")
 
