@@ -288,10 +288,33 @@ _rel = {z: 10 ** ((SUN[z][0] - SUN["Fe"][0]) - (_CI[z] - _CI["Fe"])) for z in ["
 row("Sun: CI/sun Li/Fe factor", "180", 1 / _rel["Li"], "{:.0f}")
 row("Sun: other z/Fe within factor of CI", "1.8", max(max(v, 1 / v) for k, v in _rel.items() if k != "Li"), "{:.2f}")
 from scripts.serpens_clouds import ion_cloud                                        # noqa: E402
-for _gr, _let in ((False, "23%"), (True, "33%")):
-    _p, _v, _f = ion_cloud(_gr)
-    row(f"Fig escape {'c (1PN)' if _gr else 'b (Newtonian)'}: samples beyond 20 r_s", _let,
-        f"{100 * np.mean(np.linalg.norm(_p, axis=1) > 20):.0f}%", note=f"escaped by T: {100 * np.mean(_f == 1):.1f}%")
+for _rot, _let in ((None, "60%"), (0.0, "49%"), (0.8, "88%")):
+    _p = ion_cloud(False, n_keep=0, rotation=_rot)[0]
+    _r = np.linalg.norm(_p, axis=1); _m = (_r > 3) & (_r < 10)
+    row(f"Fig 1b: ions within 30 deg of equator, 3-10 r_s, Omega/Omega_K={0.4 if _rot is None else _rot}", _let,
+        f"{100 * np.mean(np.abs(_p[_m, 2]) / _r[_m] < 0.5):.1f}%", note="isotropic 50%")
+from src.bh_spallation import SpallationConfig as _SC, _launch as _ln, classify_central as _cc  # noqa: E402
+_pos, _vel = _ln(_SC(r0=10.0, n_particles=20000, seed=31), np.random.default_rng(31))
+_x = np.linalg.norm(_pos, axis=1); _rh = _pos / _x[:, None]
+_vt = np.linalg.norm(_vel - np.sum(_vel * _rh, axis=1)[:, None] * _rh, axis=1)
+_g = 1 / np.sqrt(1 - np.sum(_vel ** 2, axis=1))
+_fate = _cc(_pos, _vel, "schwarzschild")
+row("Fig 4b: max L of launched ions [r_s c] / L_ISCO", "<~1.0 / sqrt3", f"{np.max(_g * _x * _vt):.3f} / {np.sqrt(3):.3f}")
+row("Fig 4b: escaped / retained (exact, 2e4 ions)", "1.7% / 0", f"{100 * np.mean(_fate == bs.ESCAPED):.2f}% / {np.mean(_fate == bs.RETAINED)}")
+from scripts.fig_setup_pair import debris_cloud, a_p_l1, A_P                         # noqa: E402
+row("Fig 1c: planet orbit 5.2 au x 1.5/0.548 [au] / factor", "14 / 2.7", f"{A_P:.2f} / {1.5 / 0.548:.2f}")
+_q = r_t / AU; _r0 = a_p_l1(A_P); _a0 = 0.5 * (_r0 + _q); _GM = 4 * np.pi ** 2 * 0.548
+_tf = np.pi * np.sqrt(_a0 ** 3 / _GM)
+_, _deb = debris_cloud(_q, 0.548 * MSUN, R_b, r_t, A_P, _tf)
+row("Fig 1c: infall time from L1 [yr]", "11", _tf, "{:.1f}")
+row("Fig 1c: debris bound fraction / min return period [yr]", "70% / 3.6", f"{100 * _deb['f_bound']:.1f}% / {_deb['P_min']:.2f}")
+_Mcvz = 10 ** -5.29 * 0.548 * MSUN
+row("WD CVZ hydrogen mass [g] (H/He=10^-3.5 by number)", "4e23", _Mcvz * 10 ** -3.5 * 1.008 / 4.003, "{:.2e}")
+_rtb = R_b * (6.6 * MSUN / 4e23) ** (1 / 3)
+row("moon tidal radius at A0620 [R_sun] / [r_s]", "1.9 / 7e4", f"{_rtb / RSUN:.2f} / {_rtb / (2 * G * 6.6 * MSUN / 2.998e10 ** 2):.2e}")
+row("(m_e/m_p)^2", "3e-7", (1 / 1836.15) ** 2, "{:.2e}")
+row("proton / electron gyrofrequency per G", "1.5 kHz / 2.8 MHz",
+    f"{4.803e-10 / (2 * np.pi * 1.6726e-24 * 2.998e10):.0f} Hz / {4.803e-10 / (2 * np.pi * 9.109e-28 * 2.998e10) / 1e6:.2f} MHz")
 row("Li I doublet separation [A]", "0.15", 6707.91 - 6707.76, "{:.2f}")
 row("rotational broadening vsini=41/114 km/s [A]", "0.9-2.6", f"{6707.8 * 41 / 2.99792458e5:.2f} / {6707.8 * 114 / 2.99792458e5:.2f}")
 

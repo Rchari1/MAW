@@ -29,18 +29,25 @@ warnings.filterwarnings("ignore")
 CACHE = "output/spallation"
 
 
-def ion_cloud(gr=False, n=2000, r0=10.0, T=300.0, dt=1.0, seed=7, n_keep=6000, sample_seed=4):
+def ion_cloud(gr=False, n=2000, r0=10.0, T=300.0, dt=1.0, seed=7, n_keep=6000, sample_seed=4, rotation=None):
     """
     Returns (xyz, vxyz) samples [r_s, c] and fate per launched ion (0 crossed the ISCO, 1 unbound
     at T, 2 bound at T), for ions launched at a constant rate over T [r_s/c].
     """
-    tag = f"{CACHE}/ioncloud_{'1pn' if gr else 'newt'}_n{n}_r{r0:g}_T{T:g}_s{seed}.npz"
+    rot_tag = "" if rotation is None else f"_rot{rotation:g}"
+    tag = f"{CACHE}/ioncloud_{'1pn' if gr else 'newt'}_n{n}_r{r0:g}_T{T:g}_s{seed}{rot_tag}.npz"
     if os.path.exists(tag):
         d = np.load(tag)
         xyz, vxyz, fate = d["xyz"], d["vxyz"], d["fate"]
     else:
         cfg = SpallationConfig(r0=r0, n_particles=n, seed=seed)
-        pos, vel = bs._launch(cfg, np.random.default_rng(seed))
+        rot0 = bs.ROTATION
+        if rotation is not None:
+            bs.ROTATION = rotation                        # Omega / Omega_K of the launching flow
+        try:
+            pos, vel = bs._launch(cfg, np.random.default_rng(seed))
+        finally:
+            bs.ROTATION = rot0
         times = np.arange(dt, T + 0.5 * dt, dt)
         xyz = np.full((n, len(times), 3), np.nan)
         vxyz = np.full((n, len(times), 3), np.nan)
@@ -80,7 +87,7 @@ def ion_cloud(gr=False, n=2000, r0=10.0, T=300.0, dt=1.0, seed=7, n_keep=6000, s
     ok = np.isfinite(xyz[..., 0])
     pts, vel = xyz[ok], vxyz[ok]
     rng = np.random.default_rng(sample_seed)
-    keep = rng.choice(len(pts), size=min(n_keep, len(pts)), replace=False)
+    keep = rng.choice(len(pts), size=min(n_keep, len(pts)), replace=False) if n_keep else np.arange(len(pts))
     return pts[keep], vel[keep], fate
 
 
